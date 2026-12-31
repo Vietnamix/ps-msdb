@@ -73,6 +73,8 @@ Import-Msdb -Dossier $export -Empreinte $empreinte -Reactiver -Executer
 
 `$LASTEXITCODE` vaut ensuite **0** (tout est bon), **1** (terminé, des points restent à la main) ou **2** (refusé ou échoué). Aide complète : `Get-Help Import-Msdb -Full`.
 
+> **Avant d'automatiser la 1.7**, lire les [pièges connus](GUIDE.md#démarrage-rapide) : dans certains cas, un échec peut garder le code 0, et une liste `-Seulement` vide réactive tout.
+
 ## Sécurité
 
 - **Traiter le dossier d'export comme un mot de passe.** Les mots de passe reconnus sont remplacés par une marque, mais aucune liste de formes n'est complète : certains peuvent rester en clair.

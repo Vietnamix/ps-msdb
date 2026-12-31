@@ -54,7 +54,24 @@ Import-Msdb -Dossier $export -Empreinte $empreinte -Reactiver -Executer
 
 Après chaque commande, `$LASTEXITCODE` vaut **0** (tout est bon), **1** (terminé, des points restent à la main) ou **2** (refusé ou échoué). La console reste ouverte, et rien ne reste en mémoire d'une commande à l'autre.
 
-**Dans une tâche ou un script** : `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -Command ". 'D:\Outils\Msdb-ToutEnUn.ps1'; Export-Msdb -Dossier 'D:\Migration'; exit $LASTEXITCODE"`
+**Dans une tâche planifiée**, écrire un petit script et le lancer avec `-File` :
+
+```powershell
+# D:\Outils\Export-Quotidien.ps1
+$ErrorActionPreference = 'Stop'
+$global:LASTEXITCODE = 2                       # échec par défaut, tant que rien n'a réussi
+try { . 'D:\Outils\Msdb-ToutEnUn.ps1'; Export-Msdb -Dossier 'D:\Migration' } catch { "$_"; exit 2 }
+exit $global:LASTEXITCODE
+```
+
+**Pièges connus de la 1.7**, trouvés par une relecture le 31/12/2026, à corriger dans la prochaine version :
+
+- **`$LASTEXITCODE` peut garder le 0 d'avant** si un paramètre est mal écrit, si l'on arrête la commande avec Ctrl+C, ou si sa sortie est coupée par `Select-Object -First`. Se fier à la ligne `FIN`, et mettre `$global:LASTEXITCODE = 2` avant chaque appel dans un script.
+- **`-Seulement` avec une liste vide réactive tout.** Vérifier que la liste contient des noms.
+- **`-Seulement 'Purge'` prend tout ce qui porte ce nom** : travail, alerte et stratégie.
+- **`-NomAncienne` ou `-FichierSauvegarde` sans `-RestaurerAncienne`** : ces options sont ignorées, et `-Executer` fait un import normal.
+- **`-Rapport` écrase le fichier donné**, quel qu'il soit. Ne jamais lui donner un fichier du dossier d'export : perdre `import_<serveur>.etat` empêche tout retour en arrière.
+- **Lancer le fichier avec `-File ... Export-Msdb`** n'exporte rien et rend 0. Employer le petit script ci-dessus.
 
 ## Essais, version par version
 

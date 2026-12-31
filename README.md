@@ -8,16 +8,15 @@ L'ancien serveur n'est jamais modifié.
 
 ## État des essais
 
-Sur de vrais SQL Server, avec le fichier unique publié ici :
+`Msdb-ToutEnUn.ps1` 1.7, sur de vrais SQL Server, 31/12/2026 : 1 029 contrôles bons, 8 en défaut, de 4 causes connues. Aucun travail perdu.
 
-| Chemin complet | 2014 → 2025 | 2016 → 2025 | 2022 → 2025 |
+| Essai | 2014 → 2025 | 2016 → 2025 | 2022 → 2025 |
 |---|:---:|:---:|:---:|
 | Export, import, comparaison, réactivation, retour en arrière | ✅ | ✅ | ✅ |
-| Pannes, droits, langues, gros volume | ➖ | en cours | ➖ |
+| Coupures, disque plein, droits, langues, 500 travaux | ➖ | ✅ | ➖ |
+| Commande avec `/P` après `sqlcmd` ou `bcp` gardée intacte | ➖ | ❌ | ❌ |
 
-Un défaut connu, sans perte : une commande qui a une option `/P` après `sqlcmd` ou `bcp` est abîmée, signalée, et son travail reste coupé. Le détail, essai par essai, est dans le [guide](GUIDE.md#essais-version-par-version).
-
-> **En production, attendre la fin des essais avant `-Executer`.** L'export et la simulation ne modifient aucun des deux serveurs.
+➖ : pas joué sur ce chemin. Le détail, essai par essai, est dans le [guide](GUIDE.md#essais-version-par-version), avec ce qui n'est [pas prouvé](GUIDE.md#ce-qui-nest-pas-prouvé). La source 2014 est une édition Express, sans SQL Server Agent.
 
 ## Ce qu'il faut
 

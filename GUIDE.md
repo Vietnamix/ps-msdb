@@ -58,13 +58,9 @@ Après chaque commande, `$LASTEXITCODE` vaut **0** (tout est bon), **1** (termin
 
 ## Essais, version par version
 
-Sur de vrais SQL Server, vers SQL Server 2025. État au 31/12/2026, 09:45.
+`Msdb-ToutEnUn.ps1` 1.7, sur de vrais SQL Server, vers SQL Server 2025. Série finie le 31/12/2026 à 10:57 : 1 029 contrôles bons, 8 en défaut, de 4 causes.
 
-- ✅ bon avec ce fichier unique
-- ☑️ bon avec le même code en 42 fichiers (1.7) ; en cours avec le fichier unique
-- 🕓 bon sur une version plus ancienne ; en cours avec le fichier unique
-- ❌ défaut trouvé
-- ➖ pas joué sur ce chemin
+✅ bon · ❌ défaut trouvé · ➖ pas joué sur ce chemin
 
 | Essai | 2014 → 2025 | 2016 → 2025 | 2022 → 2025 |
 |---|:---:|:---:|:---:|
@@ -77,28 +73,35 @@ Sur de vrais SQL Server, vers SQL Server 2025. État au 31/12/2026, 09:45.
 | Saisie des mots de passe | ➖ | ✅ | ✅ |
 | Réactivation des travaux | ✅ | ✅ | ✅ |
 | Retour en arrière | ✅ | ✅ | ✅ |
-| Commande avec `/P` après `sqlcmd` ou `bcp` gardée intacte | ➖ | ❌ | ❌ |
+| Commande avec `/P` après `sqlcmd` ou `bcp` gardée intacte (1) | ➖ | ❌ | ❌ |
 | Nouveau serveur qui a déjà des travaux | ➖ | ✅ | ➖ |
 | Import tué en route, puis repris | ➖ | ✅ | ➖ |
 | Connexion coupée, SQL Server redémarré en plein import | ➖ | ✅ | ➖ |
+| Disque plein à l'export, à la sauvegarde, à l'import | ➖ | ✅ | ➖ |
+| 500 travaux, commandes et paquets très longs | ➖ | ✅ | ➖ |
 | Import avec droits forts, publics et objets ajoutés | ➖ | ✅ | ➖ |
 | 35 différences provoquées, toutes vues par la comparaison | ➖ | ✅ | ➖ |
 | Comptes, lecteurs et serveurs remplacés | ➖ | ✅ | ➖ |
 | Instance nommée, serveur sensible à la casse | ➖ | ✅ | ➖ |
 | Réactivation avec un export plus récent | ➖ | ✅ | ➖ |
 | Export incomplet refusé | ➖ | ✅ | ➖ |
-| Agent arrêté pendant l'import | ➖ | ☑️ | ➖ |
-| Mauvais ordre, dossiers abîmés, deux imports à la fois | ➖ | ☑️ | ➖ |
-| Compte sans droits | ➖ | ☑️ | ➖ |
-| Tables de msdb piégées : refus de les lire | ➖ | ☑️ | ➖ |
-| Windows réglé en français et en anglais | ➖ | ☑️ | ➖ |
-| Windows réglé en turc | ➖ | 🕓 | ➖ |
-| Disque plein | ➖ | 🕓 | ➖ |
-| 500 travaux, commandes et paquets très longs | ➖ | 🕓 | ➖ |
+| Agent arrêté : dit clairement, import complet une fois l'Agent démarré | ➖ | ✅ | ➖ |
+| Mauvais ordre, dossiers abîmés, deux imports à la fois | ➖ | ✅ | ➖ |
+| Compte sans droits | ➖ | ✅ | ➖ |
+| Tables de msdb piégées : refus de les lire | ➖ | ✅ | ➖ |
+| Windows réglé en français, en anglais et en turc | ➖ | ✅ | ➖ |
+| Retour en arrière après une msdb restaurée entre-temps (2) | ➖ | ❌ | ➖ |
+| Retour en arrière après suppression à la main du dernier travail importé (3) | ➖ | ❌ | ➖ |
 
-Le seul ❌ est un défaut connu, sans perte : la commande abîmée est signalée et son travail reste coupé (précaution 2).
+Aucun de ces défauts ne perd un travail :
 
-**Tant que tout n'est pas ✅, exporter et simuler seulement en production, sans `-Executer`.**
+1. La commande abîmée est signalée, et son travail reste coupé (précaution 2).
+2. L'opérateur de secours de l'Agent reste en place, et le script le dit.
+3. Le proxy, le credential et l'opérateur importés restent en place, et le script les nomme.
+
+La quatrième cause n'est pas dans le script : sur le banc, une alerte SQL Server n'a pas lancé un travail désactivé, alors que l'essai s'attendait à l'inverse.
+
+Pas encore essayé : les fonctions appelées l'une après l'autre dans la même fenêtre sur un vrai serveur. Au banc, chaque commande a sa propre fenêtre.
 
 ## Précautions, à lire avant de commencer
 

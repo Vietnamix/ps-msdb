@@ -1,15 +1,30 @@
 ﻿<#
     Msdb-ToutEnUn.ps1 : migrer msdb vers SQL Server 2025, en un seul fichier.
-    Même code que la livraison 1.7 en 42 fichiers, réuni sans changer la logique.
+    Même code que la version 1.7 en 42 fichiers, réuni sans changer la logique.
 
     Charger les fonctions, dans Windows PowerShell 5.1 ouvert en administrateur (noter le point, puis l'espace) :
 
         . .\Msdb-ToutEnUn.ps1
 
-    Puis :
-        Export-Msdb   sur l'ANCIEN serveur : écrit l'export, ne change rien
-        Import-Msdb   sur le NOUVEAU serveur : simule ; avec -Executer, fait vraiment
-        Compare-Msdb  sur le NOUVEAU serveur : dit ce qui manque ou diffère
+    CHRONOLOGIE
+
+      Avant la bascule, des jours avant si l'on veut. SQL Server Agent reste DÉMARRÉ sur les deux serveurs.
+
+        1. ANCIEN serveur    Export-Msdb -Dossier D:\Migration
+                             Ne change rien. Noter l'empreinte affichée, puis copier le dossier daté sur le nouveau serveur.
+        2. NOUVEAU serveur   Sauvegarder msdb (à chaud, sans arrêter l'Agent), puis :
+                             Import-Msdb -Dossier ... -Empreinte ...                            simule, ne change rien
+                             Import-Msdb -Dossier ... -Empreinte ... -Executer                  importe, tous les travaux DÉSACTIVÉS
+                             Import-Msdb -Dossier ... -Empreinte ... -SaisirSecrets -Executer   demande les mots de passe
+                             Compare-Msdb -Dossier ... -Empreinte ...                           dit ce qui manque ou diffère
+
+      Le jour de la bascule, pour que les mêmes travaux ne partent pas des deux côtés :
+
+        3. ANCIEN serveur    ARRÊTER SQL Server Agent et le désactiver, à la main. Ne pas toucher aux travaux un par un.
+        4. NOUVEAU serveur   Import-Msdb -Dossier ... -Empreinte ... -Reactiver -Executer
+                             Rallume ce qui était actif sur l'ancien serveur, et rien d'autre.
+
+      Retour en arrière :    Import-Msdb -Dossier ... -Empreinte ... -Annuler, puis -Annuler -Executer
 
     Aide complète : Get-Help Export-Msdb -Full, et de même pour les deux autres. Mode d'emploi : GUIDE.md.
     Chaque commande rend son code dans $LASTEXITCODE : 0 tout est bon, 1 des points restent à la main, 2 refus ou échec.

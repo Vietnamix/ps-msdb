@@ -1,6 +1,6 @@
 # Audit fonctionnel : chaque élément de msdb, de l'export à l'essai
 
-> Porte sur la version 1.7 en 42 fichiers, dont `Msdb-ToutEnUn.ps1` réunit le code. L'essai du fichier unique est en cours.
+> Porte sur la version 1.7 en 42 fichiers, dont `Msdb-ToutEnUn.ps1` réunit le code. Pour le fichier unique, voir le tableau du guide.
 
 Version 1.7 des scripts. Produit par `essais-hors-serveur\Generer-Audit.py` : les verdicts sont recopiés du banc, aucun n'est écrit à la main.
 

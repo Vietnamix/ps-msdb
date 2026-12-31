@@ -1,6 +1,6 @@
 # Résultats du banc MSDB
 
-> Porte sur la version 1.7 en 42 fichiers, dont `Msdb-ToutEnUn.ps1` réunit le code. L'essai du fichier unique est en cours.
+> Porte sur la version 1.7 en 42 fichiers, dont `Msdb-ToutEnUn.ps1` réunit le code. Pour le fichier unique, voir le tableau du guide.
 
 **31/12/2026, 07:27. La 1.7 fait ce qu'elle promet, de 2014, 2016 et 2022 vers 2025, sur 174 cas. Quatre défauts restent, connus et sans perte de travaux. Garder le dossier d'export sous clé : il peut contenir un mot de passe que rien n'annonce.**
 

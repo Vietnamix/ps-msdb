@@ -8,9 +8,16 @@ L'ancien serveur n'est jamais modifié.
 
 ## État des essais
 
-> **Le fichier unique publié ici est en cours d'essai sur de vrais serveurs. Attendre le résultat avant d'employer `-Executer` en production.** L'export et la simulation ne modifient aucun des deux serveurs.
+Sur de vrais SQL Server, avec le fichier unique publié ici :
 
-Le même code, réparti en 42 fichiers (version 1.7), a été essayé sur de vrais SQL Server 2014 SP3 Express, 2016 SP3 et 2022, vers 2025 : 656 contrôles bons, 5 en défaut, de 4 causes connues. Aucun travail perdu. Les défauts et tout ce qui n'est pas prouvé sont listés dans le [guide](GUIDE.md#ce-qui-nest-pas-prouvé).
+| Chemin complet | 2014 → 2025 | 2016 → 2025 | 2022 → 2025 |
+|---|:---:|:---:|:---:|
+| Export, import, comparaison, réactivation, retour en arrière | ✅ | ✅ | ✅ |
+| Pannes, droits, langues, gros volume | ➖ | en cours | ➖ |
+
+Un défaut connu, sans perte : une commande qui a une option `/P` après `sqlcmd` ou `bcp` est abîmée, signalée, et son travail reste coupé. Le détail, essai par essai, est dans le [guide](GUIDE.md#essais-version-par-version).
+
+> **En production, attendre la fin des essais avant `-Executer`.** L'export et la simulation ne modifient aucun des deux serveurs.
 
 ## Ce qu'il faut
 
@@ -29,13 +36,13 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
 . .\Msdb-ToutEnUn.ps1
 ```
 
-**Ancien serveur** : exporter, puis noter l'empreinte affichée à la fin.
+**1. Ancien serveur : exporter.** SQL Server Agent reste démarré. Noter l'empreinte affichée à la fin.
 
 ```powershell
 Export-Msdb -Dossier D:\Migration
 ```
 
-**Nouveau serveur** : copier le dossier daté, sauvegarder la msdb de ce serveur, puis :
+**2. Nouveau serveur : importer.** SQL Server Agent reste démarré, les travaux importés sont désactivés. Copier le dossier daté, sauvegarder la msdb de ce serveur, puis :
 
 ```powershell
 $export    = 'D:\Migration\msdb_SRV1_20261231_080000'
@@ -47,7 +54,9 @@ Import-Msdb  -Dossier $export -Empreinte $empreinte -SaisirSecrets -Executer # d
 Compare-Msdb -Dossier $export -Empreinte $empreinte                          # dit ce qui manque ou diffère
 ```
 
-**Jour de la bascule**, une fois SQL Server Agent arrêté sur l'ancien serveur :
+**3. Ancien serveur, le jour de la bascule :** arrêter SQL Server Agent et le désactiver, à la main.
+
+**4. Nouveau serveur, juste après : réactiver** ce qui était actif sur l'ancien.
 
 ```powershell
 Import-Msdb -Dossier $export -Empreinte $empreinte -Reactiver -Executer

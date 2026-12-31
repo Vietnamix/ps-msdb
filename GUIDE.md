@@ -1,6 +1,6 @@
 # Guide : migrer msdb vers SQL Server 2025, version en un seul fichier
 
-Pour l'administrateur. De SQL Server 2014 ou 2016 vers une instance 2025 neuve. Un seul script, `Msdb-ToutEnUn.ps1`, avec trois fonctions : `Export-Msdb`, `Import-Msdb`, `Compare-Msdb`. C'est le code de la version 1.7, réuni sans changer sa logique.
+Pour l'administrateur. De SQL Server 2014, 2016 ou 2022 vers une instance 2025 neuve. Un seul script, `Msdb-ToutEnUn.ps1`, avec trois fonctions : `Export-Msdb`, `Import-Msdb`, `Compare-Msdb`. C'est le code de la version 1.7, réuni sans changer sa logique.
 
 ## Démarrage rapide
 
@@ -12,7 +12,18 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
 . .\Msdb-ToutEnUn.ps1
 ```
 
-**1. Ancien serveur : exporter.** Ne change rien.
+**Chronologie**
+
+| Quand | Où | Ce que l'on fait | SQL Server Agent |
+|---|---|---|---|
+| Avant, des jours avant si l'on veut | ancien serveur | 1. exporter | reste **démarré** |
+| Avant, des jours avant si l'on veut | nouveau serveur | 2. sauvegarder msdb, simuler, importer, saisir les mots de passe, comparer | reste **démarré** ; les travaux importés sont désactivés |
+| Jour de la bascule | ancien serveur | 3. arrêter l'Agent, à la main | **arrêté et désactivé** |
+| Jour de la bascule | nouveau serveur | 4. réactiver les travaux | reste **démarré** |
+
+Tout peut aussi se faire le même jour, dans le même ordre.
+
+**1. Ancien serveur : exporter.** Rien n'y change. Ne pas arrêter l'Agent.
 
 ```powershell
 Export-Msdb -Dossier D:\Migration
@@ -20,7 +31,7 @@ Export-Msdb -Dossier D:\Migration
 
 Noter l'empreinte affichée à la fin. Lire `A-REFAIRE-A-LA-MAIN.md`. Copier le dossier daté sur le nouveau serveur.
 
-**2. Nouveau serveur : simuler, puis importer.** Sauvegarder d'abord sa msdb.
+**2. Nouveau serveur : importer.** Ne pas arrêter l'Agent : l'import ne pourrait pas écrire ses réglages. Aucun travail importé ne part, ils sont tous créés désactivés. Sauvegarder d'abord la msdb de ce serveur (précaution 3), puis :
 
 ```powershell
 $export    = 'D:\Migration\msdb_SRV1_20261231_080000'
@@ -31,7 +42,9 @@ Import-Msdb -Dossier $export -Empreinte $empreinte -SaisirSecrets -Executer
 Compare-Msdb -Dossier $export -Empreinte $empreinte
 ```
 
-**3. Le jour de la bascule**, une fois SQL Server Agent arrêté sur l'ancien serveur :
+**3. Ancien serveur, le jour de la bascule : arrêter SQL Server Agent et le désactiver.** À la main : ces scripts ne modifient jamais l'ancien serveur. Ne pas désactiver les travaux un par un. Sans ce geste, les mêmes travaux partiraient des deux côtés.
+
+**4. Nouveau serveur, juste après : réactiver les travaux.** Ceux qui étaient actifs sur l'ancien serveur le redeviennent, et eux seuls. Sans ce geste, rien ne tourne sur le nouveau serveur.
 
 ```powershell
 Import-Msdb -Dossier $export -Empreinte $empreinte -Reactiver -Executer
@@ -43,11 +56,49 @@ Après chaque commande, `$LASTEXITCODE` vaut **0** (tout est bon), **1** (termin
 
 **Dans une tâche ou un script** : `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -Command ". 'D:\Outils\Msdb-ToutEnUn.ps1'; Export-Msdb -Dossier 'D:\Migration'; exit $LASTEXITCODE"`
 
-## Essais du fichier unique
+## Essais, version par version
 
-**Au 31/12/2026, ce fichier unique n'a encore migré aucun vrai SQL Server** : l'essai complet est en cours. Avant son résultat, exporter et simuler seulement, sans `-Executer` en production. Hors serveur : les fonctions sont celles de la version 1.7 en 42 fichiers, sauf une adaptée et une retirée, propres à la forme en un fichier.
+Sur de vrais SQL Server, vers SQL Server 2025. État au 31/12/2026, 09:45.
 
-Les résultats donnés plus bas sont ceux de la version 1.7 en 42 fichiers.
+- ✅ bon avec ce fichier unique
+- ☑️ bon avec le même code en 42 fichiers (1.7) ; en cours avec le fichier unique
+- 🕓 bon sur une version plus ancienne ; en cours avec le fichier unique
+- ❌ défaut trouvé
+- ➖ pas joué sur ce chemin
+
+| Essai | 2014 → 2025 | 2016 → 2025 | 2022 → 2025 |
+|---|:---:|:---:|:---:|
+| Export, et l'ancien serveur ne change pas | ✅ | ✅ | ✅ |
+| Import simulé : rien ne bouge | ➖ | ✅ | ✅ |
+| Import : tout est repris ou nommé | ✅ | ✅ | ✅ |
+| Import relancé : aucun doublon | ➖ | ✅ | ✅ |
+| Comparaison | ✅ | ✅ | ✅ |
+| Ancienne msdb restaurée à côté | ✅ | ✅ | ✅ |
+| Saisie des mots de passe | ➖ | ✅ | ✅ |
+| Réactivation des travaux | ✅ | ✅ | ✅ |
+| Retour en arrière | ✅ | ✅ | ✅ |
+| Commande avec `/P` après `sqlcmd` ou `bcp` gardée intacte | ➖ | ❌ | ❌ |
+| Nouveau serveur qui a déjà des travaux | ➖ | ✅ | ➖ |
+| Import tué en route, puis repris | ➖ | ✅ | ➖ |
+| Connexion coupée, SQL Server redémarré en plein import | ➖ | ✅ | ➖ |
+| Import avec droits forts, publics et objets ajoutés | ➖ | ✅ | ➖ |
+| 35 différences provoquées, toutes vues par la comparaison | ➖ | ✅ | ➖ |
+| Comptes, lecteurs et serveurs remplacés | ➖ | ✅ | ➖ |
+| Instance nommée, serveur sensible à la casse | ➖ | ✅ | ➖ |
+| Réactivation avec un export plus récent | ➖ | ✅ | ➖ |
+| Export incomplet refusé | ➖ | ✅ | ➖ |
+| Agent arrêté pendant l'import | ➖ | ☑️ | ➖ |
+| Mauvais ordre, dossiers abîmés, deux imports à la fois | ➖ | ☑️ | ➖ |
+| Compte sans droits | ➖ | ☑️ | ➖ |
+| Tables de msdb piégées : refus de les lire | ➖ | ☑️ | ➖ |
+| Windows réglé en français et en anglais | ➖ | ☑️ | ➖ |
+| Windows réglé en turc | ➖ | 🕓 | ➖ |
+| Disque plein | ➖ | 🕓 | ➖ |
+| 500 travaux, commandes et paquets très longs | ➖ | 🕓 | ➖ |
+
+Le seul ❌ est un défaut connu, sans perte : la commande abîmée est signalée et son travail reste coupé (précaution 2).
+
+**Tant que tout n'est pas ✅, exporter et simuler seulement en production, sans `-Executer`.**
 
 ## Précautions, à lire avant de commencer
 
@@ -60,7 +111,13 @@ Select-String -Path 'D:\Migration\msdb_SRV1_20261230_180000\*.sql' -Encoding UTF
 ```
 
 2. **Une commande saine peut être coupée si `sqlcmd` ou `bcp` la précède sur la même ligne** : une option qui commence par `P` est prise pour un mot de passe. `sqlcmd ... & forfiles /P D:\Sauvegardes /S` devient `... forfiles /P MOT_DE_PASSE_A_SAISIR /S`. Rien ne part de travers : le travail est cité et reste coupé. À l'étape 8, la question montre le texte avant et après : comparer avec l'ancien serveur. Si ce n'est pas un mot de passe, taper ce qui manque : le chemin, ou `URGE` pour `/PURGE`, `ath` pour `-Path`, `assword` pour `-Password`. **Garder l'ancien serveur lisible jusque-là.**
-3. **Sauvegarder la msdb du nouveau serveur avant chaque `-Executer`** : `BACKUP DATABASE [msdb] TO DISK = N'...\msdb_avant.bak' WITH COPY_ONLY, CHECKSUM;`
+3. **Avant chaque commande avec `-Executer`, sauvegarder la msdb du nouveau serveur.** Si l'import ne vous convient pas, vous pourrez revenir à cette copie. Dans SSMS, sur le nouveau serveur, en mettant votre dossier :
+
+```sql
+BACKUP DATABASE [msdb] TO DISK = N'D:\Sauvegardes\msdb_avant.bak' WITH COPY_ONLY, CHECKSUM;
+```
+
+   **Ne pas arrêter SQL Server Agent pour cette sauvegarde** : elle se fait à chaud. Il ne s'arrête que si l'on restaure un jour cette copie, car il tient msdb ouverte.
 4. **Avant `-Annuler -Executer`**, lancer `-Annuler` seul et lire la liste « À RETIRER ». Un opérateur ou un compte changé depuis l'import part avec le reste. Un rôle, un utilisateur ou un droit supprimé, puis refait à la main sous le même nom, part aussi : le noter pour le refaire.
 5. **`-SaisirSecrets` se lance après l'import, avec le même dossier d'export.** Sans import noté, il demande aussi le mot de passe de comptes qui existaient déjà, et le remplace : pour ne pas toucher à un compte, laisser vide. Deux anciens serveurs vers le même nouveau : saisir tous les mots de passe du premier avant d'importer le second.
 6. **Si le nouveau serveur a déjà ses travaux** : l'import y remet les réglages de l'Agent de l'ancien, dont la taille de l'historique. Plus petite, elle peut faire effacer les lignes les plus anciennes, et `-Annuler` ne les rend pas. Au besoin, copier d'abord `msdb.dbo.sysjobhistory`.
@@ -69,62 +126,35 @@ Select-String -Path 'D:\Migration\msdb_SRV1_20261230_180000\*.sql' -Encoding UTF
 
 ## Ce qui n'est pas prouvé
 
-Une ligne par point :
+**Pas encore essayé sur un vrai serveur**
 
-- **Pas rejoué sur la version livrée, 1.7**, mais bon sur une version d'avant : en 1.0, « disque plein », « volume ».
-- **Vu en défaut sur la version livrée, sans danger** : après une msdb restaurée puis un import refait, `-Annuler` laisse l'opérateur de secours de l'Agent, et le dit (« Retour en arrière ») ; quand le dernier travail de l'import a été supprimé à la main, `-Annuler` relancé laisse ce qui reste, proxy et credential compris, et le cite ; dans une chaîne de connexion ODBC, un mot de passe écrit entre accolades se retape avec elles, et la question ne le montre pas (étape 8) ; une commande saine placée après `sqlcmd` ou `bcp` sur la même ligne perd un morceau, et le travail reste coupé (précaution 2).
-- **Windows en turc** : bon en 1.4, pas rejoué depuis. **Import coupé depuis une source 2022** : jamais joué ; c'est le même import que depuis la 2016, où il est bon.
-- **SQL Server 2014 avec l'Agent en marche** : une vraie source 2014 SP3 a été migrée de bout en bout, mais en édition Express. Elle n'a pas le service SQL Server Agent, et elle refuse trois cas du jeu d'essai sur 171 : Log Shipping, travaux de capture de données (CDC), compteur de performance d'une base. Pour ces trois cas, et pour une édition Standard ou Enterprise, le résultat est déduit de l'essai sur 2016.
-- **Domaine Windows** : au banc, comptes et groupes locaux seulement.
-- **SQL Server 2025 à jour, ou en édition Standard** : le banc emploie la 17.0.1000.7, version d'origine, Enterprise Developer, sans mise à jour cumulative.
-- **Windows et SQL Server installés en français** : au banc, les réglages régionaux, la langue de la connexion et le nom du service sont en français ; les messages de SQL Server, non.
-- **Plan de maintenance créé par SSMS** : au banc, chaque tâche est fabriquée par la bibliothèque de la 2016.
-- **Courriel** : comptes et profils sont recréés à l'identique, mais aucun serveur de courriel n'a reçu de message.
-- **Flux de données SSIS** : ont tourné une tâche « requête SQL », un flux de données vide et les sept tâches des plans de maintenance. Aucun flux qui déplace des lignes.
-- **Saisie des mots de passe** : prouvée sur de vrais serveurs, mais avec un clavier simulé.
-- **T-SQL de l'annexe** (Log Shipping, travaux de réplication, de CDC ou multiserveur) : analysé, jamais joué.
-- **Distributeur de réplication, moniteur Log Shipping, point de contrôle, sauvegarde managée Azure** : cités d'après des essais hors serveur, jamais vus sur un vrai serveur.
-- **Lancement depuis une autre machine** (`-Serveur`), certificat de serveur, chiffrement strict : au banc, chaque commande tourne sur le serveur lui-même.
-- **Mot de passe qu'aucun mot n'annonce** : il ne peut pas être reconnu, il passe en clair dans l'export sans être cité. Par exemple `EXEC dbo.EnvoyerFtp 'srv', 'bob', 'x'`, ou `cscript envoi.vbs bob x`. De même, sans guillemets, un mot de passe qui contient une espace, ou celui qui suit `ConvertTo-SecureString` dans une étape PowerShell. Le dossier doit donc rester fermé.
+| Situation | Ce que l'on sait |
+|---|---|
+| SQL Server 2014 en édition Standard ou Enterprise | essayé en 2014 Express, qui n'a pas l'Agent. Log Shipping, capture de données (CDC) et compteur de performance d'une base : essayés en 2016 seulement |
+| SQL Server 2017 et 2019 comme ancien serveur | jamais essayés |
+| SQL Server 2025 avec une mise à jour cumulative, ou en édition Standard | essayé sur la version d'origine 17.0.1000.7, Enterprise Developer |
+| Comptes d'un domaine Windows | essayé avec des comptes et groupes locaux |
+| SQL Server installé en français | Windows réglé en français : essayé. Messages de SQL Server en français : non |
+| Commande lancée depuis une autre machine (`-Serveur`), certificat, chiffrement strict | toujours lancée sur le serveur lui-même |
+| Plan de maintenance créé dans SSMS | essayé avec des plans fabriqués par programme |
+| Paquet SSIS qui déplace des lignes | essayé avec une requête, un flux vide et les sept tâches de maintenance |
+| Envoi réel d'un courriel | comptes et profils recréés à l'identique, aucun message envoyé |
+| Mots de passe tapés à la main | essayé avec un clavier simulé |
+| T-SQL de `99-annexe-non-rejoue.sql` | relu, jamais joué |
+| Distributeur de réplication, moniteur Log Shipping, sauvegarde managée Azure | seulement cités dans la liste à refaire à la main |
+
+**Limites connues**
+
+- **Un mot de passe que rien n'annonce reste en clair dans l'export, sans être signalé.** Par exemple `EXEC dbo.EnvoyerFtp 'srv', 'bob', 'x'`. D'où un dossier fermé, puis supprimé.
+- **Une commande peut perdre un morceau** si une option qui commence par `P` suit `sqlcmd` ou `bcp` sur la même ligne (précaution 2).
+- **Chaîne ODBC** : un mot de passe écrit entre accolades se retape avec ses accolades (étape 8).
+- **`-Annuler` peut laisser quelque chose, et le dit** : l'opérateur de secours de l'Agent si msdb a été restaurée entre-temps ; ce qui reste de l'import si son dernier travail a été supprimé à la main.
 
 **Conséquence** : l'export ne fait que lire, et la simulation (étape 4) ne change rien. Les lancer en premier sur vos vrais serveurs, bien avant la bascule, dira si l'un d'eux pose un problème nouveau.
 
-## Ce qui est prouvé
-
-**Essayé sur de vrais SQL Server.** « bon » : avec la 1.7 en 42 fichiers. « vu en 1.4 » : bon sur cette version-là, et pas rejoué depuis.
-
-| Essai | Résultat |
-|---|---|
-| L'export ne change rien sur l'ancien serveur, ici 2016 SP3 | bon |
-| Une vraie source SQL Server 2014 (Express SP3) : export, import, comparaison, réactivation, retour en arrière | bon (10 contrôles) |
-| Une source SQL Server 2022, même chemin, mots de passe saisis | bon (120 contrôles) |
-| Aucun mot de passe témoin en clair dans l'export | bon (2 contrôles) |
-| Tables de msdb piégées : refus avant de les lire | bon (8 contrôles) |
-| Simulation : le nouveau serveur ne bouge pas | bon |
-| Import : tout ce qui n'est pas identique est nommé | bon (57 contrôles) |
-| Import avec tous les accords | bon (53 contrôles) |
-| Deuxième import : aucun doublon | bon |
-| Import tué au début, au milieu et à la fin, puis repris | bon (3 contrôles en 1.7, 2 contrôles en 0.4) |
-| Connexion coupée, puis SQL Server redémarré, en plein import | bon (6 contrôles) |
-| Disque plein à l'export, à la sauvegarde, à l'import | bon (5 contrôles), vu en 1.0 |
-| Correspondances de comptes, lecteurs et serveurs | bon (11 contrôles en 1.7, 1 contrôle en 0.5) |
-| Mots de passe saisis ; un travail sous proxy démarre enfin | bon (7 contrôles) |
-| Réactivation : chaque état d'origine rendu | bon |
-| Réactivation avec un export plus récent, comme à la bascule | bon (2 contrôles) |
-| Comparaison : casses volontaires, toutes vues | bon (35 contrôles) |
-| Retour en arrière : la cible redevient comme avant | bon (2 contrôles) |
-| Ancienne msdb restaurée à côté, fermée et en lecture seule | bon (3 contrôles) |
-| Plans de maintenance, une fois Integration Services installé | bon (11 contrôles), vu en 0.5 |
-| 500 travaux, commandes et paquets très longs | bon (5 contrôles), vu en 1.0 |
-| Cible qui n'est pas vide | bon (5 contrôles) |
-| Mauvais ordre, dossiers abîmés, deux imports à la fois | bon (20 contrôles) |
-| Compte sans droits | bon (4 contrôles) |
-| Windows en français, en anglais et en turc | bon (5 contrôles en 1.7, 3 contrôles en 1.4, 1 contrôle en 1.0) |
-| Instance nommée, serveur sensible à la casse | bon (10 contrôles) |
-
 ## Ce qu'il faut
 
-- `Msdb-ToutEnUn.ps1` sur chacun des deux serveurs, **le même fichier**. Aucun autre fichier à côté. Vérifier qu'il n'a pas changé : `Get-FileHash .\Msdb-ToutEnUn.ps1` doit rendre `51DC0A56B1F8D313B42D208B8663E9A2B3F161EBACD7DDBB2E42A98811E20C4E`. Contrairement à la version en 42 fichiers, il ne se contrôle pas lui-même.
+- `Msdb-ToutEnUn.ps1` sur chacun des deux serveurs, **le même fichier**. Aucun autre fichier à côté. Vérifier qu'il n'a pas changé : `Get-FileHash .\Msdb-ToutEnUn.ps1` doit rendre `EDA4A7988DA3B9327D3A2D00A05E7546547F07D92A7DE8B2EF0D30EEA4407386`. Contrairement à la version en 42 fichiers, il ne se contrôle pas lui-même.
 - **Windows PowerShell 5.1**, c'est-à-dire `powershell.exe`, ouvert en administrateur. Avec PowerShell 7 (`pwsh.exe`), les commandes refusent : rien n'y a été essayé.
 - Être `sysadmin` sur chaque instance. Ni module à installer, ni Internet.
 - Ce fichier posé dans un dossier **que seuls les administrateurs peuvent modifier** : il s'exécute avec vos droits. Dans un dossier créé à la racine d'un disque, Windows laisse souvent écrire tout compte connecté ; les commandes le disent (`ATTENTION : ... peut modifier ces scripts`) et donnent l'ordre qui le ferme. Recopier ensuite le fichier d'origine.
@@ -192,6 +222,7 @@ Sur l'**ancien** serveur :
 Export-Msdb -Dossier D:\Migration -Sauvegarde
 ```
 
+- **Ne pas arrêter SQL Server Agent** : l'export et la sauvegarde se font pendant qu'il tourne.
 - **Rien ne change** sur l'ancien serveur. Seule trace, due à `-Sauvegarde` : SQL Server note cette sauvegarde dans son historique. Elle est `COPY_ONLY` et ne dérange pas vos sauvegardes.
 - **`msdb.bak` ne masque rien** : si un mot de passe est écrit en clair dans une commande de travail, il y est lisible. Aucune sauvegarde de SQL Server ne peut l'éviter. Protéger ce fichier comme un mot de passe, ou se passer de `-Sauvegarde`.
 - Un mot de passe écrit dans une commande est reconnu à sa forme, et **aucune liste de formes n'est complète**. Une étape qui cite un compte ou une clé, sans mot de passe reconnu, est listée « cite un compte, une clé ou un jeton » : la relire. S'il y en a un, il est en clair dans l'export. Chaque table ajoutée dont les lignes sont écrites est citée aussi : y chercher ce qu'un nom de colonne n'annonce pas.
@@ -282,6 +313,7 @@ Import-Msdb -Dossier $export -Empreinte $empreinte -Executer
 
 **Toujours donner `-Empreinte` avec `-Executer`** : le script compare les 64 caractères à votre place. L'œil n'en compare que quelques-uns, et ceux-là s'imitent.
 
+- **Laisser SQL Server Agent démarré sur ce serveur.** Arrêté, ses réglages ne peuvent pas s'écrire. Sur l'ancien serveur, il continue de tourner jusqu'au jour de la bascule.
 - Travaux, alertes et stratégies sont créés **désactivés**. Rien ne part. Un déclencheur DDL ajouté dans msdb aussi : la ligne `À PRÉVOIR` donne l'ordre qui l'active, une fois son texte lu.
 - Chaque élément est créé en entier ou pas du tout. **Coupure de courant, connexion perdue, fenêtre fermée : relancer la même commande.** Elle reprend où elle en était, sans doublon.
 - Un seul import à la fois : le second est refusé.
@@ -339,7 +371,7 @@ SELECT database_name, type, MAX(backup_finish_date) AS derniere FROM msdb_ancien
 
 ## Le jour de la bascule
 
-1. Regarder d'abord ce qui tourne sur l'ancien serveur : `EXEC msdb.dbo.sp_help_job @execution_status = 1;`. Puis y arrêter **et désactiver** SQL Server Agent. Sans cela, les mêmes traitements partiront deux fois. L'arrêt coupe un travail en cours au bout de 15 secondes, sauvegarde comprise.
+1. **Sur l'ancien serveur, arrêter et désactiver SQL Server Agent.** Regarder d'abord ce qui y tourne : `EXEC msdb.dbo.sp_help_job @execution_status = 1;`. Sans cet arrêt, les mêmes traitements partiront deux fois. L'arrêt coupe un travail en cours au bout de 15 secondes, sauvegarde comprise.
    **Ne pas couper les travaux un à un** : le nouvel export les noterait inactifs, et `-Reactiver` n'en rallumerait aucun. Arrêter l'Agent suffit.
 2. Des travaux ont-ils changé sur l'ancien serveur depuis l'export ? Pour le savoir, refaire l'export sur l'**ancien** serveur, le copier sur le nouveau **à côté du premier**, dans le même dossier parent, puis simuler l'import avec lui, avec les mêmes accords et le même fichier de correspondances. Rien de `DIFFÉRENT` ni `À FAIRE` : continuer avec ce **nouvel** export. Sinon, le plus simple est de repartir propre.
 

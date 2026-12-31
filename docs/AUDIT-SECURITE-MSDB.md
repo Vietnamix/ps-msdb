@@ -1,6 +1,6 @@
 # Audit de sécurité : export, import et comparaison de msdb, version 1.7
 
-> Porte sur la version 1.7 en 42 fichiers, dont `Msdb-ToutEnUn.ps1` réunit le code. L'essai du fichier unique est en cours.
+> Porte sur la version 1.7 en 42 fichiers, dont `Msdb-ToutEnUn.ps1` réunit le code. Pour le fichier unique, voir le tableau du guide.
 
 | | |
 |---|---|
